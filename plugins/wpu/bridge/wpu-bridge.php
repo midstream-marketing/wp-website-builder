@@ -7,7 +7,7 @@
  *               media, SEO fields, posts and maintenance scripts - with no
  *               hosting access. DELETE THIS PLUGIN AT HANDOVER - it
  *               self-deactivates after 30 days regardless.
- * Version:      2.2.0
+ * Version:      2.2.1
  * Requires PHP: 7.4
  * Author:       Midstream Marketing
  *
@@ -52,7 +52,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * script's entire output on any exit(), which is every dry run. If a site
  * reports 1.0.0 from /doctor, replace it. See docs/GOTCHAS.md.
  */
-define( 'WPU_BRIDGE_VERSION', '2.2.0' );
+define( 'WPU_BRIDGE_VERSION', '2.2.1' );
 define( 'WPU_BRIDGE_NS', 'wpu/v1' );
 
 
@@ -1166,9 +1166,27 @@ function wpu_bridge_record( $what, $bytes, $args ) {
 		'ip'    => isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '',
 		'what'  => (string) $what,
 		'bytes' => (int) $bytes,
-		'args'  => $args,
+		'args'  => wpu_bridge_record_args( $args ),
 	);
 	update_option( 'wpu_bridge_audit', array_slice( $entries, -200 ), false );
+}
+
+/**
+ * Arguments as the activity log keeps them: a long value (a whole llms.txt in base64, a rollback file) is kept as its
+ * first characters, a SHA-256 and its size, never in full - 200 entries of full payloads outgrow one option row and
+ * the log stops recording (2.2.1).
+ */
+function wpu_bridge_record_args( $args ) {
+	$out = array();
+	foreach ( (array) $args as $k => $v ) {
+		if ( is_string( $v ) && strlen( $v ) > 160 ) {
+			$v = substr( $v, 0, 60 ) . '... sha256:' . hash( 'sha256', $v ) . ' (' . strlen( $v ) . ' bytes)';
+		} elseif ( ! is_scalar( $v ) && null !== $v ) {
+			$v = '(' . gettype( $v ) . ')';
+		}
+		$out[ $k ] = $v;
+	}
+	return $out;
 }
 
 function wpu_bridge_audit() {

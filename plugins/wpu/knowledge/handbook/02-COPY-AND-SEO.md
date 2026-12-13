@@ -183,3 +183,25 @@ stock URL is strictly worse than nothing.
   empty slot. Ship the slot empty with a sourcing plan — own photography, the
   subject's own comms office, licensed stock with the right catalogue, or
   genuinely public-domain work.
+
+---
+
+## 7. AEO / GEO - writing for AI answer engines
+
+AI answer engines (ChatGPT search, Perplexity, Claude, Google's AI Overviews and AI Mode) quote pages that state a
+fact plainly and early. Everything above still applies; these are the extra habits. `/wpu:aeo` checks them.
+
+- **Answer first.** The first one or two sentences under the H1, and under every question heading, answer it in
+  about 60 words or fewer. The detail comes after. A long wind-up is skipped by people and by engines.
+- **Real questions as headings.** Use the questions customers ask (People Also Ask in the SERP data, the client's
+  own inbox) as H2/H3s, in their words. FAQPage schema only for questions that are visible on that page, word for
+  word.
+- **Facts engines can lift:** prices "from", service areas, opening hours, steps, guarantees - as lists or a table.
+  Only what the client confirmed; a confident wrong fact gets quoted too.
+- **One entity, described one way.** The entity line from section 4, the same name, address and phone on every page,
+  in the schema and in every external profile, and `sameAs` links to those profiles. Mixed details make an engine
+  unsure which business it is.
+- **Show who and when.** Posts carry a real author (name and why they know) and a visible "updated" date.
+- **Never promise AI visibility.** "Signals" and "tracking", never "rank in ChatGPT". Report the AI Overview
+  snapshot (`dataforseo.py aiview`) as a snapshot.
+

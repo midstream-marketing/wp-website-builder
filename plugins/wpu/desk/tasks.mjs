@@ -29,6 +29,15 @@ export const TASKS = [
 		prompt: (f) => `/wpu:seo Focus: ${f.scope || 'all main pages'}. Location: ${f.location || 'as in site notes'}.`,
 	},
 	{
+		id: 'aeo', label: 'AI search (AEO/GEO)', group: 'Grow',
+		desc: 'Show up in ChatGPT, Perplexity and AI Overviews: AI-readiness audit, answer-first content, llms.txt, AI crawlers - with rollback',
+		fields: [
+			{ id: 'scope', label: 'Pages or customer questions to focus on', type: 'textarea' },
+			{ id: 'bots', label: 'AI crawlers', type: 'select', options: ['Ask me', 'Allow answer engines, block training (search-only)', 'Allow all', 'Block all'] },
+		],
+		prompt: (f) => `/wpu:aeo Focus: ${f.scope || 'the main pages'}. AI crawlers: ${f.bots || 'ask me'}.`,
+	},
+	{
 		id: 'posts', label: 'Blog posts', group: 'Grow',
 		desc: 'Plan, write and upload posts as drafts with categories, images and SEO fields',
 		fields: [

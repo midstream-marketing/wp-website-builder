@@ -8,6 +8,7 @@
     python tools/seo/dataforseo.py gap       competitor.com --mine clientsite.com --limit 300
     python tools/seo/dataforseo.py score                     # scores sites/<slug>/seo/keywords.json in place
     python tools/seo/dataforseo.py locations "Austin"        # find the exact location_name
+    python tools/seo/dataforseo.py aiview    "roof repair austin" "best roofer austin"   # AI Overviews (AEO/GEO)
 
 Everything lands in sites/<slug>/seo/ (keywords.json, serp/<kw>.json, ranked/<domain>.json).
 Results are cached for 7 days in sites/<slug>/seo/cache/ so re-running costs nothing.
@@ -192,6 +193,68 @@ def cmd_serp(args, cfg, out_dir):
         print(f"{kw}: {len(organic)} results, features: {', '.join(features) or 'none'}  -> {p}")
 
 
+def _domain(value: str) -> str:
+    v = (value or "").strip().lower()
+    v = v.split("//", 1)[-1].split("/", 1)[0]
+    return v[4:] if v.startswith("www.") else v
+
+
+def ai_overview_refs(node, out: list) -> list:
+    """Every cited source inside an AI Overview element: dicts under any "references" list, wherever nested."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "references" and isinstance(v, list):
+                for ref in v:
+                    if isinstance(ref, dict) and (ref.get("url") or ref.get("domain")):
+                        out.append({"domain": _domain(ref.get("domain") or ref.get("url") or ""),
+                                    "url": ref.get("url"), "title": ref.get("title")})
+            else:
+                ai_overview_refs(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            ai_overview_refs(v, out)
+    return out
+
+
+def cmd_aiview(args, cfg, out_dir):
+    """AEO/GEO: does Google show an AI Overview for each phrase, which sites does it cite, is the client one of them?
+
+    Uses the same SERP call as `serp`, asking DataForSEO to load the AI Overview too. Writes
+    sites/<slug>/aeo/ai-overview.json. An AI Overview appears for some searches and not others, and changes from day
+    to day: this is a snapshot to compare over time, not a promise of anything.
+    """
+    loc, lang = loc_lang(args, cfg)
+    mine = _domain(args.mine or cfg.get("baseUrl", ""))
+    if not mine:
+        sys.exit("--mine <domain> needed (no baseUrl in site.json)")
+    rows = []
+    for kw in args.terms:
+        d = call("serp/google/organic/live/advanced",
+                 [{"keyword": kw, "location_name": loc, "language_code": lang, "device": args.device, "depth": 10,
+                   "load_async_ai_overview": True}],
+                 out_dir, args.budget, est=0.01)
+        res = (result(d) or [{}])[0]
+        items = res.get("items") or []
+        aio = [it for it in items if it.get("type") == "ai_overview"]
+        refs = ai_overview_refs(aio, [])
+        seen, cited = set(), []
+        for r in refs:
+            if r["domain"] and r["domain"] not in seen:
+                seen.add(r["domain"])
+                cited.append(r)
+        organic = [it for it in items if it.get("type") == "organic"]
+        my_rank = next((it.get("rank_absolute") for it in organic if _domain(it.get("domain") or it.get("url") or "") == mine), None)
+        rows.append({"keyword": kw, "ai_overview": bool(aio), "cited": cited,
+                     "client_cited": mine in seen, "client_organic_position": my_rank})
+        mark = "no AI Overview" if not aio else (f"AI Overview cites {len(cited)} site(s)" + (" - INCLUDING the client" if mine in seen else ""))
+        print(f"{kw}: {mark}; client organic position: {my_rank if my_rank is not None else '-'}")
+    p = write_json(out_dir.parent / "aeo" / "ai-overview.json",
+                   {"client": mine, "location": loc, "device": args.device,
+                    "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "keywords": rows})
+    shown = sum(1 for r in rows if r["ai_overview"])
+    print(f"{shown}/{len(rows)} phrase(s) show an AI Overview; the client is cited in {sum(1 for r in rows if r['client_cited'])}  -> {p}")
+
+
 def ranked(domain, args, loc, lang, out_dir):
     d = call("dataforseo_labs/google/ranked_keywords/live",
              [{"target": domain, "location_name": loc, "language_code": lang, "limit": args.limit,
@@ -274,14 +337,14 @@ def cmd_locations(args, cfg, out_dir):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["overview", "ideas", "serp", "ranked", "gap", "score", "locations"])
+    ap.add_argument("cmd", choices=["overview", "ideas", "serp", "ranked", "gap", "score", "locations", "aiview"])
     ap.add_argument("terms", nargs="*")
     ap.add_argument("--loc", help="location_name, e.g. 'Austin,Texas,United States' (default: site.json seo.location)")
     ap.add_argument("--lang", help="language_code (default: site.json seo.language or en)")
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--depth", type=int, default=20)
     ap.add_argument("--device", default="mobile", choices=["mobile", "desktop"])
-    ap.add_argument("--mine", help="the client's domain for gap analysis")
+    ap.add_argument("--mine", help="the client's domain for gap analysis and aiview (default: site.json baseUrl for aiview)")
     ap.add_argument("--budget", type=float, default=2.0, help="max USD this run may spend (default 2.00)")
     args = ap.parse_args()
 

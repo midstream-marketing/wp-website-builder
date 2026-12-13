@@ -39,6 +39,11 @@
       "competitor-two.com"
     ]
   },
+  "aeo": {
+    "_comment": "For llms.txt and /wpu:aeo: summary = one sentence on what the business does, for whom, where; details = more lines of fact. The client's own words, nothing invented.",
+    "summary": "",
+    "details": []
+  },
   "breakpoints": [
     390,
     768,

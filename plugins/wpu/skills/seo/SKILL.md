@@ -60,6 +60,9 @@ Do not add schema types the SEO plugin already prints (check the rendered page f
 `node audit/seo.mjs` again: titles, descriptions, canonicals, one H1, schema present and parseable. A stored value a
 cache or the plugin is not serving is not done. Undo: `rseo.ps1 rollback <backup_ref>` (the ref is in `seo/receipts/`).
 
+For AI answer engines (ChatGPT, Perplexity, AI Overviews): `llms.txt`, AI crawlers, answer-first copy and AI
+Overview tracking are in the `aeo` skill (`/wpu:aeo`), which builds on this one.
+
 ## 6. Report
 
 Pages changed, keyword per page with volume/difficulty, gaps that need new pages, schema added, the backup ref, and
