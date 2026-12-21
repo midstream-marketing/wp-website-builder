@@ -76,7 +76,7 @@ if (/(Bash|PowerShell)/.test(tool) && typeof ti.command === 'string') {
 
 	// ---- 2. live writes need a person -------------------------------------
 	const LIVE_WRITE = [
-		[/r(plan|wpphp|speed)\.ps1\b[^\n]*\bapply\b/i, 'applies changes to the live site'],
+		[/r(plan|wpphp|speed|aeo)\.ps1\b[^\n]*\bapply\b/i, 'applies changes to the live site'],
 		[/rseo\.ps1['"]?\s+(push\b[^\n]*\bapply\b|rollback\b)/i, 'writes SEO fields on the live site'],
 		[/rposts\.ps1['"]?\s+push\b[^\n]*\bpublish\b/i, 'PUBLISHES a post on the live site'],
 		[/rfile\.ps1['"]?\s+put\b/i, 'writes a file into wp-content on the live site'],
@@ -125,6 +125,24 @@ if (/(Bash|PowerShell)/.test(tool) && typeof ti.command === 'string') {
 	// tools/hosting/sftp.py enforces - with or without user@host (an ssh config alias needs no @).
 	if (/(^|[;&|(\n]\s*|\s)(ssh|scp|sftp|rsync|sshpass|plink|pscp)(\.exe)?\s+\S/i.test(cmd) && !/^\s*[^;&|]*tools[\\/]hosting[\\/](sftp|cpanel)\.py\b[^;&|]*$/i.test(cmd)) {
 		decide('ask', 'WP Ultimate Build: this is a raw SSH/SFTP command to a server. Prefer python tools/hosting/sftp.py, which keeps backups, stays inside the WordPress root and blocks destructive commands. Approve only if the tool cannot do this.');
+	}
+
+	// AEO/GEO (raeo.ps1): ASK unless the whole command is one plain dry run or read, like the hosting rule above.
+	// "apply" can be built at run time, so only an exact, metacharacter-free info / llms / bots form passes.
+	if (/raeo|aeo-apply|aeo-info/i.test(cmd)) {
+		const PS = String.raw`^\s*(?:\$env:WPU_SITE\s*=\s*['"]?[a-z0-9_-]+['"]?\s*;\s*)?(?:powershell|pwsh)(?:\.exe)?(?:\s+-NoProfile)?(?:\s+-ExecutionPolicy\s+Bypass)?\s+-File\s+["']?[^\s"';&|<>$\`]*scripts[\\/]raeo\.ps1["']?`;
+		const PLAIN_AEO = new RegExp(PS + String.raw`\s+(?:info|llms\s+(?:[\w./\\:-]+|"[\w./\\: -]+")|bots\s+[A-Za-z0-9,_-]+)\s*$`, 'i');
+		const body = cmd.replace(/^\s*\$env:WPU_SITE\s*=\s*['"]?[a-z0-9_-]+['"]?\s*;\s*/i, '');
+		if (/apply/i.test(cmd) || /[\r\n;&|<>$`(){}+]/.test(body) || !PLAIN_AEO.test(cmd)) {
+			decide('ask', 'WP Ultimate Build: this AEO command may CHANGE the live site (llms.txt or the AI-crawler rules in robots.txt). Read the dry run first; every apply saves a rollback in sites/<slug>/aeo/rollback/.');
+		}
+	}
+
+	// Any toolkit script run with a name or arguments built at run time (joined strings, $(...), -join, character
+	// codes, Invoke-Expression) can hide a live write from the word lists above: a person looks first.
+	if (/scripts[\\/]|\.ps1\b|ra['"]?\s*\+|\bwpphp|\brplan|\brspeed|\brseo|\brtool/i.test(cmd)
+		&& /['"]\s*\+\s*['"]|\$\(|-join\b|\[char\]|\binvoke-expression\b|\biex\b|`\s*$/im.test(cmd)) {
+		decide('ask', 'WP Ultimate Build: this command builds a toolkit command or its arguments at run time, which can hide a change to a live site. Read exactly what it will run first.');
 	}
 
 	for (const [re, what] of LIVE_WRITE) {

@@ -2,7 +2,7 @@
 Contributors: midstreammarketing
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.2.1
 License: GPLv2 or later
 
 TEMPORARY build-time bridge for the WP Ultimate Build toolkit. Delete it at handover.
