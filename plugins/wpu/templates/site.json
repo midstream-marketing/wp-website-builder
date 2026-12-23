@@ -44,6 +44,29 @@
     "summary": "",
     "details": []
   },
+  "local": {
+    "_comment": "For /wpu:local. cid = the client's Google id (find it with dataforseo.py gbp). Each office: exact address and phone as on the Business Profile, lat/lng of the office, and the cities it serves as DataForSEO location names. keywords = 5-10 local money searches. grid: odd size 3-9, km apart, Maps zoom.",
+    "business_name": "",
+    "cid": "",
+    "place_id": "",
+    "offices": [
+      {
+        "name": "Main office",
+        "address": "",
+        "phone": "",
+        "lat": null,
+        "lng": null,
+        "cities": []
+      }
+    ],
+    "keywords": [],
+    "location_pages": [],
+    "grid": {
+      "size": 5,
+      "spacing_km": 1.6,
+      "zoom": "14z"
+    }
+  },
   "breakpoints": [
     390,
     768,

@@ -20,6 +20,7 @@ Everything runs on the team's own **Claude seats** (Team/Enterprise, or Pro/Max)
 | `/wpu:doctor` | Find and fix layout, mobile, image, font and plugin problems on an existing site |
 | `/wpu:seo` | DataForSEO research, keyword map, then Rank Math or Yoast titles, descriptions, focus keywords and schema, with rollback |
 | `/wpu:aeo` | AEO/GEO for AI answer engines: AI-readiness audit, answer-first content, entity and FAQ schema, llms.txt, AI-crawler rules, AI Overview tracking from DataForSEO - with rollback |
+| `/wpu:local` | Local SEO audit (read-only): Google Maps and local 3-pack positions per city, a geo-grid around each office, Business Profile and reviews against map competitors, and a check of the location pages (business details, LocalBusiness markup, links, near-duplicate city pages) |
 | `/wpu:posts` | Write and publish blog posts (drafts by default) with categories, featured image and SEO fields |
 | `/wpu:speed` | PageSpeed medians, one settings group at a time, automatic rollback if worse |
 | `/wpu:secure` | Outside scan, inside audit, hardening mu-plugin, plugin code review |
@@ -212,11 +213,19 @@ templates/     site.json, SITE-NOTES.md, plan.example.json
 desk/          WPU Desk: server.mjs, approval-mcp.mjs, tasks.mjs, ui/, SECURITY.md
 ```
 
+## Tests
+
+From `plugins/wpu`: `python -m unittest discover -s tests/local -v` and
+`node --test tests/local/similarity.test.mjs tests/local/local-audit.test.mjs`. They use a fake DataForSEO server and
+a fake site on this machine: no network, no cost. The audit test needs Chrome (or Playwright's Chromium) and skips
+without one.
+
 ## Honest limits
 
 - PowerShell wrappers and DPAPI secrets assume Windows. On macOS or Linux, use `pwsh` and set secrets as `WPU_SECRET_<SCOPE>_<NAME>` environment variables.
 - Plugin installs from wordpress.org, Elementor Pro features and the Yoast/Rank Math write paths need checking on a real staging site before client use. The local test site had neither Elementor nor a real SEO plugin.
 - SEO work does not promise rankings, and the plan checker blocks copy that does. AEO/GEO work does not promise AI citations either: it improves the signals and tracks AI Overviews.
 - `dataforseo.py aiview` (AI Overviews) was tested against a recorded answer shape, not the live API: run it on one phrase and check `aeo/ai-overview.json` before relying on it. The Yoast and Rank Math llms.txt detection in `raeo.ps1 info` uses option names that may change; `audit/aeo.mjs` checks what `/llms.txt` really serves.
+- The `/wpu:local` DataForSEO commands (`maps`, `localpack`, `grid`, `gbp`, `reviews`) were tested against a fake API built from DataForSEO's documented answers (`tests/local/`), not the live API yet. Before relying on them, run `gbp` and `maps` for one keyword on a real client and compare with Google Maps by hand. The duplicate-page limits in `lib/similarity.mjs` (warn 15%, block 25%) are proposals until they have been checked on real location pages.
 - The cPanel tool was tested against a mock of cPanel's API, not a real server yet. Run `cpanel.py check` on one real account before relying on it.
 - Some budget hosts give SFTP without shell access. There, `sftp.py exec` and `sftp.py wp` won't work; every file command still does.

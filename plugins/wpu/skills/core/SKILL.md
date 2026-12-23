@@ -63,7 +63,7 @@ output for the values you believe you set.
 Local LocalWP twins: `wp`, `wpphp`, `php`, `plan`, `detect`, `push-mu`.
 
 **Audits** (`audit/`): `audit` (status, sideways scroll, broken images, JS errors, thin pages), `sweep` (screenshots),
-`fonts`, `probe` (which CSS rule wins), `whichrule`, `align`, `imgres`, `rband`, `hscroll`, `responsive`, `seo`, `aeo` (AI search readiness),
+`fonts`, `probe` (which CSS rule wins), `whichrule`, `align`, `imgres`, `rband`, `hscroll`, `responsive`, `seo`, `aeo` (AI search readiness), `local` (location pages: business details, LocalBusiness markup, near-duplicates),
 `shot`, `shotdiff`, `perf`, `devices`, `install-bridge`, `install-plugin-zip`.
 
 **PHP** (`php/`, run through `rwpphp`): `site-info` (start here), `dead-widgets`, `orphans`, `elementor-info`,
@@ -71,7 +71,7 @@ Local LocalWP twins: `wp`, `wpphp`, `php`, `plan`, `detect`, `push-mu`.
 `url-inventory`, `fatal-tail`, `find-text`, `export-elementor`, `updraft-backup-start|status`, and more.
 
 **Forge** (`forge/forge.py`): intake + copy (+ IR) -> validated Elementor Template Kit. Rules in the `elementor-contract`
-skill. **Tools**: `tools/seo/dataforseo.py` (incl. `aiview`: AI Overviews), `tools/seo/llms_txt.py`, `tools/seo/seo_plan.py`, `tools/perf/psi.py`, `tools/security/outside.py`,
+skill. **Tools**: `tools/seo/dataforseo.py` (incl. `aiview`: AI Overviews; `maps`, `localpack`, `grid`, `gbp`, `reviews`: local SEO), `tools/seo/local_grid.py`, `tools/seo/llms_txt.py`, `tools/seo/seo_plan.py`, `tools/perf/psi.py`, `tools/security/outside.py`,
 `tools/hosting/sftp.py` and `tools/hosting/cpanel.py` (the back door - see the `rescue` skill).
 
 **Typed tools** (`scripts/rtool.ps1`, WPU Bridge 2.1+): fixed, named actions on the site with checked
@@ -176,6 +176,6 @@ State in one line what is broken or what this session will finish.
 
 ## Commands
 
-`/wpu:new-site` set up a client - `/wpu:build` design to Elementor - `/wpu:doctor` audit and fix - `/wpu:seo` - `/wpu:aeo` AI search -
+`/wpu:new-site` set up a client - `/wpu:build` design to Elementor - `/wpu:doctor` audit and fix - `/wpu:seo` - `/wpu:aeo` AI search - `/wpu:local` local SEO (Maps, geo-grid, Business Profile, reviews) -
 `/wpu:posts` - `/wpu:speed` - `/wpu:secure` - `/wpu:plugin` custom plugin - `/wpu:rescue` site down / hosting-level fix -
 `/wpu:handover` - `/wpu:learn`.

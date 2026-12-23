@@ -38,6 +38,15 @@ export const TASKS = [
 		prompt: (f) => `/wpu:aeo Focus: ${f.scope || 'the main pages'}. AI crawlers: ${f.bots || 'ask me'}.`,
 	},
 	{
+		id: 'local', label: 'Local SEO', group: 'Grow',
+		desc: 'Google Maps and local 3-pack positions, a geo-grid around each office, Business Profile and reviews against competitors, and a check of the location pages - read-only',
+		fields: [
+			{ id: 'keywords', label: 'Local keywords (or leave empty to use the site settings)', type: 'textarea' },
+			{ id: 'offices', label: 'Offices or cities to focus on', type: 'text' },
+		],
+		prompt: (f) => `/wpu:local Keywords: ${f.keywords || 'as in site.json local.keywords'}. Focus: ${f.offices || 'every office'}.`,
+	},
+	{
 		id: 'posts', label: 'Blog posts', group: 'Grow',
 		desc: 'Plan, write and upload posts as drafts with categories, images and SEO fields',
 		fields: [
