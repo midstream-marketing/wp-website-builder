@@ -32,7 +32,7 @@ $receiptPath = Join-Path $buildDir 'receipt.json'
 function Read-Receipt([string] $Path) { [IO.File]::ReadAllText($Path) -replace "^$([char]0xFEFF)", '' | ConvertFrom-Json }
 if (Test-Path $receiptPath) { $rc = Read-Receipt $receiptPath }
 else { $rc = [pscustomobject]@{ run = $m.run; site = $script:Site.Slug; created = @(); updated = @(); seo = @(); published = @() } }
-foreach ($k in 'created', 'updated', 'seo', 'published') { if ($null -eq $rc.$k) { $rc | Add-Member -NotePropertyName $k -NotePropertyValue @() -Force } }
+foreach ($k in 'created', 'updated', 'seo', 'published', 'pending') { if ($null -eq $rc.$k) { $rc | Add-Member -NotePropertyName $k -NotePropertyValue @() -Force } }
 function Save-Receipt { [IO.File]::WriteAllText($receiptPath, ($rc | ConvertTo-Json -Depth 20), $utf8) }
 function Get-Created([string] $Slug) { @($rc.created | Where-Object { $_.slug -eq $Slug -and -not $_.undone }) | Select-Object -First 1 }
 function Test-Done($List, [int] $Id) { [bool](@($List) | Where-Object { [int]$_.id -eq $Id -and -not $_.undone }) }
@@ -78,6 +78,47 @@ function Set-Seo($Pairs) {
     Write-Host ("  SEO fields and schema set on {0} page(s) via {1}{2}" -f @($s.results | Where-Object { $_.ok }).Count, $s.seo_plugin, $(if ($s.backup_ref) { "  (backup $($s.backup_ref))" } else { '' })) -ForegroundColor Green
 }
 
+# Every page on the site (any status but trash), by slug.
+function Get-SitePages {
+    $pages = @{}
+    $n = 1
+    do {
+        $r = Invoke-Tool 'content_list' @{ post_type = 'page'; per_page = 100; page = $n }
+        foreach ($i in @($r.items)) { $pages[[string]$i.slug] = $i }
+        $n++
+    } while ($n -le [int]$r.pages)
+    return $pages
+}
+
+# A create whose answer never came back (the connection dropped) may still have made the draft. Each create is noted
+# in "pending" BEFORE it is sent; here a pending slug that exists as a draft with the same title, and that the bridge's
+# own change log says it created, is taken into the receipt with its undo id - so it is neither made twice nor lost.
+function Resolve-Pending($SitePages) {
+    $left = @()
+    $log = $null
+    foreach ($p in @($rc.pending)) {
+        if ((Get-Created $p.slug)) { continue }
+        $page = $SitePages[[string]$p.slug]
+        if (-not $page) { continue }                      # the create never happened: it will simply be sent again
+        if ($null -eq $log) { $log = @((Invoke-Tool 'changes_list' @{ limit = 200 }).changes) }
+        $change = $log | Where-Object { $_.tool -eq 'content_create' -and -not $_.undone -and ([string]$_.summary).StartsWith("Created page #$($page.id) ") } | Select-Object -First 1
+        if ($page.status -eq 'draft' -and $page.title -eq $p.title -and $change) {
+            $c = [pscustomobject]@{ slug = $p.slug; id = [int]$page.id; change_id = $change.id; preview = $null; path = $p.path; kind = $p.kind; recovered = $true }
+            $rc.created = @($rc.created) + $c
+            Write-Host ("  recovered #{0} {1} - made by the run that lost its connection" -f $c.id, $c.slug) -ForegroundColor Yellow
+        } else { $left += $p }
+    }
+    $rc.pending = @($left)
+    Save-Receipt
+}
+
+# Note a create before it is sent; clear the note once the answer is in the receipt.
+function Add-Pending($Item, [string] $Kind) {
+    $rc.pending = @(@($rc.pending) | Where-Object { $_.slug -ne $Item.slug }) + [pscustomobject]@{ slug = $Item.slug; title = $Item.title; path = $Item.path; kind = $Kind }
+    Save-Receipt
+}
+function Clear-Pending([string] $Slug) { $rc.pending = @(@($rc.pending) | Where-Object { $_.slug -ne $Slug }) }
+
 # What must be true on the site before anything is created.
 function Test-Site {
     $problems = @()
@@ -86,13 +127,10 @@ function Test-Site {
 
     # Slugs: pages (any status) and media. WordPress only makes a slug unique when a page is PUBLISHED, so a clash
     # would surface later as "-2" and the links would point at the wrong page.
+    $site = Get-SitePages
+    Resolve-Pending $site
     $taken = @{}
-    $page = 1
-    do {
-        $r = Invoke-Tool 'content_list' @{ post_type = 'page'; per_page = 100; page = $page }
-        foreach ($i in @($r.items)) { $taken[[string]$i.slug] = "page #$($i.id), $($i.status)" }
-        $page++
-    } while ($page -le [int]$r.pages)
+    foreach ($k in $site.Keys) { $taken[$k] = "page #$($site[$k].id), $($site[$k].status)" }
     $want = @($m.pages)
     if ($hub.action -eq 'create') { $want += $hub }
     foreach ($p in $want) {
@@ -144,9 +182,11 @@ switch ($mode) {
         elseif ($hub.action -eq 'create') {
             $c = Get-Created $hub.slug
             if (-not $c) {
+                Add-Pending $hub 'hub'
                 $r = Invoke-Tool 'content_create' @{ post_type = 'page'; title = $hub.title; slug = $hub.slug; content = $hub.content; excerpt = $hub.excerpt; status = 'draft' } -Apply
                 $c = [pscustomobject]@{ slug = $hub.slug; id = [int]$r.id; change_id = $r.change_id; preview = $r.preview; path = $hub.path; kind = 'hub' }
                 $rc.created = @($rc.created) + $c
+                Clear-Pending $hub.slug
                 Save-Receipt
                 Write-Host ("  created areas page #{0}  {1}" -f $c.id, $c.preview) -ForegroundColor Green
                 foreach ($w in @($r.warnings)) { if ($w) { Write-Host "    warning: $w" -ForegroundColor Yellow } }
@@ -159,9 +199,11 @@ switch ($mode) {
             if (Get-Created $p.slug) { continue }
             $a = @{ post_type = 'page'; title = $p.title; slug = $p.slug; content = $p.content; excerpt = $p.excerpt; status = 'draft' }
             if ($m.parent_hub -and $hubId) { $a.parent = $hubId }
+            Add-Pending $p 'page'
             $r = Invoke-Tool 'content_create' $a -Apply
             $c = [pscustomobject]@{ slug = $p.slug; id = [int]$r.id; change_id = $r.change_id; preview = $r.preview; path = $p.path; kind = 'page' }
             $rc.created = @($rc.created) + $c
+            Clear-Pending $p.slug
             Save-Receipt
             Write-Host ("  created #{0}  {1}  {2}" -f $c.id, $p.path, $c.preview) -ForegroundColor Green
             foreach ($w in @($r.warnings)) { if ($w) { Write-Host "    warning: $w" -ForegroundColor Yellow } }

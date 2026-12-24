@@ -264,6 +264,16 @@ class Check(Workspace):
         out = self.run_tool("check", expect=1)
         self.assertIn("phone +15125550199 is not the serving office's", out)
 
+    def test_local_seven_digit_numbers(self):
+        self.plan(["Austin"])
+        self.facts(["Austin"])
+        self.put_draft(slug("Austin"), draft("Austin", 1, body=unique(1) + " Call 555-0199 any time. Our office line is "
+                       "555-0100 and roofs here run 100-1500 square feet."))
+        out = self.run_tool("check", expect=1)
+        self.assertIn("phone 555-0199 is not the serving office's", out)
+        self.assertNotIn("555-0100 is not", out)          # the office's own number, without its area code
+        self.assertNotIn("100-1500", out)
+
     def test_hub_with_a_stray_phone(self):
         self.ready_set()
         self.put_draft("_hub", hub_draft(para("Call 512-555-0777 for anywhere we serve.")))
@@ -485,6 +495,23 @@ class Push(Workspace):
         self.assertEqual(len(self.receipt()["created"]), 4)
         live = [p["slug"] for p in self.bridge.pages.values() if p["status"] != "trash"]
         self.assertEqual(len(live), len(set(live)))            # no "-2" duplicates
+
+    def test_lost_answer_is_recovered_not_duplicated(self):
+        self.bridge.lose_answer_on = "roof-repair-round-rock"
+        out = self.ps("push", str(self.mf), "apply", expect=1)
+        self.assertIn("HTTP 502", out)
+        self.assertEqual([p["slug"] for p in self.receipt()["pending"]], ["roof-repair-round-rock"])
+        out = self.ps("push", str(self.mf), "apply")
+        self.assertIn("recovered", out)
+        live = [p["slug"] for p in self.bridge.pages.values() if p["status"] != "trash"]
+        self.assertEqual(live.count("roof-repair-round-rock"), 1)          # made once, not twice
+        r = self.receipt()
+        self.assertEqual(r["pending"], [])
+        rr = next(c for c in r["created"] if c["slug"] == "roof-repair-round-rock")
+        self.assertTrue(rr["change_id"])
+        self.assertIn(rr["id"], self.bridge.seo)                           # and it got its SEO fields
+        self.ps("undo", str(self.mf), "apply")
+        self.assertEqual(self.bridge.pages[rr["id"]]["status"], "trash")   # and undo removes it
 
     def test_wrong_site_is_refused(self):
         m = json.loads(self.mf.read_text(encoding="utf-8"))

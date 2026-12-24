@@ -71,6 +71,9 @@ FORBIDDEN_TAG = re.compile(r"<\s*(script|iframe|style|form|object|embed)\b", re.
 # written with a leading +. Runs of ZIP codes or years ("78664 78665", "1998 2004 2011") are not phones.
 PHONE = re.compile(r"(?<![\w/=.+-])(?:\+1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?![\w/-])"
                    r"|(?<![\w/=.+-])\+(?!1[\s.(-]?\d{3})\d[\d\s().-]{7,}\d(?![\w/-])")
+# A local 7-digit number ("call 555-0199") is only taken as a phone when the words around it say so: on its own,
+# "100-1500 square feet" has the same shape.
+PHONE7 = re.compile(r"\b(?:call|phone|tel|text|dial|ph)\b\.?:?[^\d\n]{0,12}(?<![\d-])(\d{3}[\s.-]\d{4})(?![\d-])", re.I)
 TEL = re.compile(r"""href\s*=\s*["']tel:([^"']+)["']""", re.I)
 # Ranking or result promises. A warranty ("10-year workmanship guarantee") is a real offer, not a promise of results.
 PROMISES = re.compile(r"(?<!\w)(#\s?1 on google|number one on google|rank (?:first|#?1|number one)|top of google|first page of google|"
@@ -97,6 +100,9 @@ def same_phone(a: str, b: str) -> bool:
     da, db = digits(a), digits(b)
     if not da or not db:
         return False
+    if 7 in (len(da), len(db)):
+        # a local number written without its area code: the same if the last 7 digits are
+        return da[-7:] == db[-7:]
     # +1 512 555 0100 and (512) 555-0100 are the same number
     return da == db or (len(da) >= 10 and len(db) >= 10 and da[-10:] == db[-10:])
 
@@ -314,7 +320,8 @@ def check_markup(where: str, d: dict, rep: Report, office: dict | None, cfg: dic
     elif content.strip():
         rep.warn(where, "content is plain HTML, not block markup - it will open as a Classic block")
     allowed = [a for a in [o.get("phone") for o in offices(cfg)] + [(cfg.get("local") or {}).get("phone")] if a]
-    found = PHONE.findall(text_of(joined)) + TEL.findall(joined)
+    plain = text_of(joined)
+    found = PHONE.findall(plain) + PHONE7.findall(plain) + TEL.findall(joined)
     for num in dict.fromkeys(n.strip() for n in found):
         if office:
             if not same_phone(num, office.get("phone")):

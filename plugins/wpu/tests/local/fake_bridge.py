@@ -8,12 +8,14 @@ Answers like the real bridge (bridge/wpu-bridge.php, bridge/tools/tools-content.
       content_create  refused without ?apply=1 (it has no dry run); returns id, preview, change_id
       content_update  id + changed fields; returns change_id
       change_undo     a create -> the page goes to the trash; an update -> previous fields back
+      changes_list    the change log, newest first: id, tool, summary ('Created page #<id> "<title>"'), undone
   GET  /wp-json/wpu/v1/seo           seo_plugin, writable (false when no SEO plugin), pages
   POST /wp-json/wpu/v1/seo           { items, apply } -> results, backup_ref (when applied)
   POST /wp-json/wpu/v1/seo/rollback  { ref }
 Like WordPress (wp_unique_post_slug): a DRAFT keeps the slug it was given even if another page or a media item uses
 it; only when it is published does it become "<slug>-2". Permalinks are base + parent path + slug.
 Every request is recorded in .calls. fail_create_on = a slug whose content_create answers with an error.
+lose_answer_on = a slug whose content_create MAKES the page but answers 502, as when the connection drops.
 """
 from __future__ import annotations
 
@@ -36,6 +38,7 @@ class Bridge:
         self.backups: dict[str, dict] = {}
         self.calls: list[dict] = []
         self.fail_create_on: str | None = None
+        self.lose_answer_on: str | None = None
         self.seo_plugin = "rankmath"
 
     def url(self, pid: int) -> str:
@@ -88,7 +91,10 @@ class Bridge:
             self.pages[pid] = {"id": pid, "slug": slug, "title": a["title"], "status": a.get("status", "draft"),
                                "content": a.get("content", ""), "parent": a.get("parent", 0), "type": a.get("post_type", "page")}
             cid = f"c{len(self.changes) + 1}"
-            self.changes[cid] = {"kind": "trash", "id": pid}
+            self.changes[cid] = {"kind": "trash", "id": pid, "tool": "content_create", "summary": f'Created page #{pid} "{a["title"]}"'}
+            if a.get("slug") == self.lose_answer_on:
+                self.lose_answer_on = None
+                raise ConnectionAbortedError("the page was made, the answer is lost")
             return {"id": pid, "status": "draft", "url": f"http://site.test/?page_id={pid}",
                     "preview": f"http://site.test/?page_id={pid}&preview=true", "edit_url": "", "warnings": [], "change_id": cid}
         if name == "content_update":
@@ -100,12 +106,17 @@ class Bridge:
             if a.get("status") == "publish":
                 self.publish_slug(pid)
             cid = f"c{len(self.changes) + 1}"
-            self.changes[cid] = {"kind": "restore", "id": pid, "before": before}
+            self.changes[cid] = {"kind": "restore", "id": pid, "before": before, "tool": "content_update", "summary": f"Updated #{pid}"}
             return {"id": pid, "status": self.pages[pid]["status"], "url": self.url(pid), "change_id": cid}
+        if name == "changes_list":
+            rows = [{"id": k, "tool": v["tool"], "summary": v["summary"], "kind": v["kind"], "undone": bool(v.get("undone"))}
+                    for k, v in reversed(list(self.changes.items()))]
+            return {"changes": rows[: int(a.get("limit", 30))]}
         if name == "change_undo":
             c = self.changes.get(a["change_id"])
             if not c:
                 raise ValueError("Unknown change_id.")
+            c["undone"] = True
             if c["kind"] == "trash":
                 self.pages[c["id"]]["status"] = "trash"
             else:
@@ -173,6 +184,8 @@ def serve(bridge: Bridge):
             if u.path.endswith("/wpu/v1/tool"):
                 try:
                     return self._send(200, {"ok": True, "tool": body["tool"], "result": bridge.tool(body["tool"], body.get("args") or {}, apply)})
+                except ConnectionAbortedError:
+                    return self._send(502, {"code": "bad_gateway", "message": "Bad Gateway"})
                 except ValueError as e:
                     return self._send(200, {"ok": False, "tool": body.get("tool"), "error": str(e)})
             if u.path.endswith("/wpu/v1/seo"):
