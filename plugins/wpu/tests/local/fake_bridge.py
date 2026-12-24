@@ -15,7 +15,8 @@ Answers like the real bridge (bridge/wpu-bridge.php, bridge/tools/tools-content.
 Like WordPress (wp_unique_post_slug): a DRAFT keeps the slug it was given even if another page or a media item uses
 it; only when it is published does it become "<slug>-2". Permalinks are base + parent path + slug.
 Every request is recorded in .calls. fail_create_on = a slug whose content_create answers with an error.
-lose_answer_on = a slug whose content_create MAKES the page but answers 502, as when the connection drops.
+lose_answer_on = a slug whose content_create MAKES the page but answers 502, as when the connection drops;
+lose_seo_answer = the same for the next /seo write.
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ class Bridge:
         self.calls: list[dict] = []
         self.fail_create_on: str | None = None
         self.lose_answer_on: str | None = None
+        self.lose_seo_answer = False     # the next /seo write is made, but its answer is lost
         self.seo_plugin = "rankmath"
 
     def url(self, pid: int) -> str:
@@ -73,7 +75,8 @@ class Bridge:
             if pid not in self.pages:
                 raise ValueError(f"No post {pid} that you can edit.")
             p = self.pages[pid]
-            return {"id": pid, "slug": p["slug"], "parent": p.get("parent") or 0, "status": p["status"], "url": self.url(pid)}
+            seo = {k: self.seo.get(pid, {}).get(k) for k in ("title", "description", "focus_keyword", "schema")}
+            return {"id": pid, "slug": p["slug"], "parent": p.get("parent") or 0, "status": p["status"], "url": self.url(pid), "seo": seo}
         if name == "media_list":
             q = str(a.get("search") or "").lower()
             items = [{"id": m["id"], "title": m["title"], "url": f"{self.base}/wp-content/uploads/{m['slug']}.jpg"}
@@ -190,7 +193,11 @@ def serve(bridge: Bridge):
                     return self._send(200, {"ok": False, "tool": body.get("tool"), "error": str(e)})
             if u.path.endswith("/wpu/v1/seo"):
                 try:
-                    return self._send(200, bridge.seo_write(body))
+                    out = bridge.seo_write(body)
+                    if bridge.lose_seo_answer and body.get("apply"):
+                        bridge.lose_seo_answer = False
+                        return self._send(502, {"code": "bad_gateway", "message": "Bad Gateway"})
+                    return self._send(200, out)
                 except PermissionError as e:
                     return self._send(400, {"code": "wpu_seo_plugin", "message": str(e)})
             if u.path.endswith("/wpu/v1/seo/rollback"):

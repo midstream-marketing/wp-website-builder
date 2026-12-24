@@ -32,7 +32,7 @@ $receiptPath = Join-Path $buildDir 'receipt.json'
 function Read-Receipt([string] $Path) { [IO.File]::ReadAllText($Path) -replace "^$([char]0xFEFF)", '' | ConvertFrom-Json }
 if (Test-Path $receiptPath) { $rc = Read-Receipt $receiptPath }
 else { $rc = [pscustomobject]@{ run = $m.run; site = $script:Site.Slug; created = @(); updated = @(); seo = @(); published = @() } }
-foreach ($k in 'created', 'updated', 'seo', 'published', 'pending') { if ($null -eq $rc.$k) { $rc | Add-Member -NotePropertyName $k -NotePropertyValue @() -Force } }
+foreach ($k in 'created', 'updated', 'seo', 'published', 'pending', 'seo_before') { if ($null -eq $rc.$k) { $rc | Add-Member -NotePropertyName $k -NotePropertyValue @() -Force } }
 function Save-Receipt { [IO.File]::WriteAllText($receiptPath, ($rc | ConvertTo-Json -Depth 20), $utf8) }
 function Get-Created([string] $Slug) { @($rc.created | Where-Object { $_.slug -eq $Slug -and -not $_.undone }) | Select-Object -First 1 }
 function Test-Done($List, [int] $Id) { [bool](@($List) | Where-Object { [int]$_.id -eq $Id -and -not $_.undone }) }
@@ -55,9 +55,20 @@ $base = [string]$m.base_url
 
 # SEO fields and schema for some pages. Every field present is sent, schema included: a one-node schema list must
 # not be mistaken for an empty value.
+# A page this build did not create (our areas page from an earlier build) has its current values saved in the
+# receipt BEFORE they are changed. undo puts those back: the bridge's own backup reference comes in the answer, and an
+# answer lost to a dropped connection would otherwise leave nothing to undo with (and a re-run would back up OUR values).
 function Set-Seo($Pairs) {
     $items = @()
     foreach ($pair in $Pairs) {
+        $ours = [bool](@($rc.created) | Where-Object { [int]$_.id -eq [int]$pair.Id })
+        if (-not $ours -and -not (@($rc.seo_before) | Where-Object { [int]$_.id -eq [int]$pair.Id })) {
+            $now = (Invoke-Tool 'content_get' @{ id = [int]$pair.Id; include_content = $false }).seo
+            $keep = [ordered]@{}
+            foreach ($f in 'title', 'description', 'focus_keyword', 'schema') { $keep[$f] = $now.$f }
+            $rc.seo_before = @($rc.seo_before) + [pscustomobject]@{ id = [int]$pair.Id; values = [pscustomobject]$keep }
+            Save-Receipt
+        }
         $it = [ordered]@{ id = [int]$pair.Id }
         foreach ($prop in $pair.Seo.PSObject.Properties) {
             if ($prop.Name -notin 'title', 'description', 'focus_keyword', 'schema') { continue }
@@ -225,7 +236,8 @@ switch ($mode) {
         $pages = @($rc.created | Where-Object { -not $_.undone -and $_.kind -ne 'hub' -and -not (@($rc.published) -contains [int]$_.id) })
         $hubC  = @($rc.created | Where-Object { -not $_.undone -and $_.kind -eq 'hub' -and -not (@($rc.published) -contains [int]$_.id) })
         $hubUpdate = ($hub.action -eq 'update' -and -not (Test-Done $rc.updated ([int]$hub.id)))
-        if (-not ($pages.Count + $hubC.Count) -and -not $hubUpdate) { Write-Host 'Nothing to publish: no drafts from this build (run push ... apply first).'; exit 0 }
+        $hubSeo = ($hub.action -eq 'update' -and -not (Test-Done $rc.seo ([int]$hub.id)))
+        if (-not ($pages.Count + $hubC.Count) -and -not $hubUpdate -and -not $hubSeo) { Write-Host 'Nothing to publish: no drafts from this build (run push ... apply first).'; exit 0 }
         foreach ($c in $pages + $hubC) { Write-Host ("  publish #{0}  {1}" -f $c.id, $c.path) }
         if ($hubUpdate) { Write-Host ("  then update the areas page #{0} with links to the new pages" -f $hub.id) }
         if (-not $apply) { Write-Host ''; Write-Host "Dry run - add 'apply' once the member has approved the previews." -ForegroundColor DarkGray; exit 0 }
@@ -246,8 +258,9 @@ switch ($mode) {
             $rc.updated = @($rc.updated) + [pscustomobject]@{ id = [int]$hub.id; change_id = $r.change_id; what = 'areas page links' }
             Save-Receipt
             Write-Host ("  updated areas page #{0}" -f $hub.id) -ForegroundColor Green
-            if (-not (Test-Done $rc.seo ([int]$hub.id))) { Set-Seo @([pscustomobject]@{ Id = [int]$hub.id; Seo = $hub.seo }) }
         }
+        # its SEO fields: also retried here when an earlier publish stopped after the links went in
+        if ($hubSeo -and (Test-Done $rc.updated ([int]$hub.id))) { Set-Seo @([pscustomobject]@{ Id = [int]$hub.id; Seo = $hub.seo }) }
         Write-Host ''
         Write-Host 'Now check the live pages:  node audit/local.mjs' -ForegroundColor Cyan
     }
@@ -265,14 +278,28 @@ switch ($mode) {
             }
             if ($later.Count) { Stop-Wpu ("this build made the areas page, and build(s) $($later -join ', ') still have pages that link to it. Undo those first.") }
         }
-        $seoRefs = @(@($rc.seo) | Where-Object { -not $_.undone -and $_.backup_ref } | ForEach-Object { $_.backup_ref } | Select-Object -Unique)
+        # Pages whose SEO values were saved first get exactly those back; the bridge's backups cover the rest.
+        $saved = @($rc.seo_before | Where-Object { -not $_.undone })
+        $savedIds = @($saved | ForEach-Object { [int]$_.id })
+        $seoRefs = @(@($rc.seo) | Where-Object { -not $_.undone -and $_.backup_ref -and -not ($savedIds -contains [int]$_.id) } | ForEach-Object { $_.backup_ref } | Select-Object -Unique)
         $upd = @($rc.updated | Where-Object { -not $_.undone })
         $cre = @($rc.created | Where-Object { -not $_.undone })
+        foreach ($b in $saved) { Write-Host ("  SEO restore    #{0} (the values saved before this build changed them)" -f $b.id) }
         foreach ($ref in $seoRefs) { Write-Host "  SEO rollback   $ref" }
         foreach ($u in $upd) { Write-Host ("  undo update    #{0} ({1})" -f $u.id, $u.what) }
         foreach ($c in $cre) { Write-Host ("  trash          #{0} {1}" -f $c.id, $c.slug) }
-        if (-not ($seoRefs.Count + $upd.Count + $cre.Count)) { Write-Host 'Nothing to undo.'; exit 0 }
+        if (-not ($saved.Count + $seoRefs.Count + $upd.Count + $cre.Count)) { Write-Host 'Nothing to undo.'; exit 0 }
         if (-not $apply) { Write-Host ''; Write-Host "Dry run - add 'apply'." -ForegroundColor DarkGray; exit 0 }
+        foreach ($b in $saved) {
+            $item = [ordered]@{ id = [int]$b.id }
+            foreach ($f in 'title', 'description', 'focus_keyword', 'schema') { $item[$f] = $b.values.$f }   # null clears
+            $body = (@{ items = @($item); apply = $true } | ConvertTo-Json -Depth 30 -Compress)
+            $s = Invoke-Wpu -Route '/seo' -Method 'POST' -TimeoutSec 300 -Body $body -RawJson
+            if (-not @($s.results)[0].ok) { Save-Receipt; Stop-Wpu "restoring the SEO fields of #$($b.id) failed: $(@($s.results)[0].error)" }
+            $b | Add-Member -NotePropertyName undone -NotePropertyValue $true -Force
+            foreach ($e in @($rc.seo | Where-Object { [int]$_.id -eq [int]$b.id })) { $e | Add-Member -NotePropertyName undone -NotePropertyValue $true -Force }
+            Save-Receipt
+        }
         foreach ($ref in $seoRefs) {
             $null = Invoke-Wpu -Route '/seo/rollback' -Method 'POST' -Body @{ ref = [string]$ref }
             foreach ($s in @($rc.seo | Where-Object { $_.backup_ref -eq $ref })) { $s | Add-Member -NotePropertyName undone -NotePropertyValue $true -Force }

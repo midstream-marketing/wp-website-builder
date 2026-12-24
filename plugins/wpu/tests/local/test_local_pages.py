@@ -513,6 +513,32 @@ class Push(Workspace):
         self.ps("undo", str(self.mf), "apply")
         self.assertEqual(self.bridge.pages[rr["id"]]["status"], "trash")   # and undo removes it
 
+    def test_areas_page_seo_comes_back_after_a_lost_answer(self):
+        shutil.rmtree(self.local / "build")
+        self.run_tool("build", "--max", "2", "--run", "a")
+        a = self.local / "build" / "a" / "manifest.json"
+        self.ps("push", str(a), "apply")
+        self.ps("publish", str(a), "apply")
+        hub_id = next(c["id"] for c in json.loads((a.parent / "receipt.json").read_text(encoding="utf-8-sig"))["created"]
+                      if c["slug"] == "areas-we-serve")
+        # the member has since edited the areas page's SEO fields by hand
+        self.bridge.seo[hub_id] = {"title": "Where we work | Acme", "description": "Hand-written by the member.",
+                                   "focus_keyword": "roofing central texas", "schema": None}
+        member = dict(self.bridge.seo[hub_id])
+
+        self.run_tool("build", "--run", "b")
+        b = self.local / "build" / "b" / "manifest.json"
+        self.ps("push", str(b), "apply")
+        self.bridge.lose_seo_answer = True
+        out = self.ps("publish", str(b), "apply", expect=1)
+        self.assertIn("HTTP 502", out)
+        self.assertNotEqual(self.bridge.seo[hub_id]["title"], member["title"])    # the write happened, the answer was lost
+        self.ps("publish", str(b), "apply")                                         # a re-run finishes the SEO step
+        self.assertEqual(self.bridge.seo[hub_id]["schema"][0]["@type"], "BreadcrumbList")
+
+        self.ps("undo", str(b), "apply")
+        self.assertEqual(self.bridge.seo[hub_id], member)                           # the member's values, not ours
+
     def test_wrong_site_is_refused(self):
         m = json.loads(self.mf.read_text(encoding="utf-8"))
         m["site"] = "other"
