@@ -138,6 +138,25 @@ if (/(Bash|PowerShell)/.test(tool) && typeof ti.command === 'string') {
 		}
 	}
 
+	// Location pages (rlocal.ps1): ASK unless the whole command is one plain dry run of push. publish and undo change
+	// the site with apply; push with apply creates drafts and SEO fields. Same inverted rule as raeo above.
+	if (/rlocal/i.test(cmd)) {
+		// The script path may be quoted and contain spaces (the plugin folder is under the member's user folder).
+		const PS = String.raw`^\s*(?:\$env:WPU_SITE\s*=\s*['"]?[a-z0-9_-]+['"]?\s*;\s*)?(?:powershell|pwsh)(?:\.exe)?(?:\s+-NoProfile)?(?:\s+-ExecutionPolicy\s+Bypass)?\s+-File\s+(?:"[^"';&|<>$\`]*scripts[\\/]rlocal\.ps1"|[^\s"';&|<>$\`]*scripts[\\/]rlocal\.ps1)`;
+		const PLAIN_LOCAL = new RegExp(PS + String.raw`\s+push\s+(?:[\w./\\:-]+|"[\w./\\: -]+")\s*$`, 'i');
+		const body = cmd.replace(/^\s*\$env:WPU_SITE\s*=\s*['"]?[a-z0-9_-]+['"]?\s*;\s*/i, '');
+		if (/apply/i.test(cmd) || /[\r\n;&|<>$`(){}+]/.test(body) || !PLAIN_LOCAL.test(cmd)) {
+			decide('ask', 'WP Ultimate Build: this creates, publishes or removes location pages on the live site (rlocal.ps1). Read the dry run and the previews first; every step is recorded in the build\'s receipt.json and can be undone (rlocal.ps1 undo <manifest> apply).');
+		}
+	}
+
+	// cmd.exe's ^ escape ("rl^ocal ... ap^ply") and PowerShell's -EncodedCommand hide every word the rules above look
+	// for: a person reads what such a command really runs.
+	if (/(?:powershell|pwsh)[^\n]*\s-e(?:c|nc|ncodedcommand)?\s/i.test(cmd)
+		|| (/\^/.test(cmd) && /scripts|\.ps1|tools[\\/]|\brl|\bpowershell|\bpwsh/i.test(cmd))) {
+		decide('ask', 'WP Ultimate Build: this command is escaped or encoded (^ or -EncodedCommand), which can hide a change to a live site. Read exactly what it will run first.');
+	}
+
 	// Any toolkit script run with a name or arguments built at run time (joined strings, $(...), -join, character
 	// codes, Invoke-Expression) can hide a live write from the word lists above: a person looks first.
 	if (/scripts[\\/]|\.ps1\b|ra['"]?\s*\+|\bwpphp|\brplan|\brspeed|\brseo|\brtool/i.test(cmd)

@@ -59,7 +59,7 @@ output for the values you believe you set.
 **Bridge wrappers** (`scripts/`): `rdoctor` (preflight - run first on any new host), `rwpphp <script.php> [apply]`,
 `rplan <plan.json> [apply]`, `rtemplate <file.json>`, `rmedia <file> [alt]`, `rfile get|put`, `rlog`,
 `rinventory` (all public URLs), `rseo list|push|rollback`, `rposts list|push`, `rspeed info|<group> [apply]|restore`,
-`raeo info|llms|bots|restore` (llms.txt and AI crawlers).
+`raeo info|llms|bots|restore` (llms.txt and AI crawlers), `rlocal push|publish|undo <manifest> [apply]` (location pages as drafts).
 Local LocalWP twins: `wp`, `wpphp`, `php`, `plan`, `detect`, `push-mu`.
 
 **Audits** (`audit/`): `audit` (status, sideways scroll, broken images, JS errors, thin pages), `sweep` (screenshots),
@@ -71,7 +71,7 @@ Local LocalWP twins: `wp`, `wpphp`, `php`, `plan`, `detect`, `push-mu`.
 `url-inventory`, `fatal-tail`, `find-text`, `export-elementor`, `updraft-backup-start|status`, and more.
 
 **Forge** (`forge/forge.py`): intake + copy (+ IR) -> validated Elementor Template Kit. Rules in the `elementor-contract`
-skill. **Tools**: `tools/seo/dataforseo.py` (incl. `aiview`: AI Overviews; `maps`, `localpack`, `grid`, `gbp`, `reviews`: local SEO), `tools/seo/local_grid.py`, `tools/seo/llms_txt.py`, `tools/seo/seo_plan.py`, `tools/perf/psi.py`, `tools/security/outside.py`,
+skill. **Tools**: `tools/seo/dataforseo.py` (incl. `aiview`: AI Overviews; `maps`, `localpack`, `grid`, `gbp`, `reviews`: local SEO), `tools/seo/local_grid.py`, `tools/seo/local_pages.py` (location pages: plan, checks, build), `tools/seo/llms_txt.py`, `tools/seo/seo_plan.py`, `tools/perf/psi.py`, `tools/security/outside.py`,
 `tools/hosting/sftp.py` and `tools/hosting/cpanel.py` (the back door - see the `rescue` skill).
 
 **Typed tools** (`scripts/rtool.ps1`, WPU Bridge 2.1+): fixed, named actions on the site with checked

@@ -45,8 +45,9 @@
     "details": []
   },
   "local": {
-    "_comment": "For /wpu:local. cid = the client's Google id (find it with dataforseo.py gbp). Each office: exact address and phone as on the Business Profile, lat/lng of the office, and the cities it serves as DataForSEO location names. keywords = 5-10 local money searches. grid: odd size 3-9, km apart, Maps zoom.",
+    "_comment": "For /wpu:local. cid = the client's Google id (find it with dataforseo.py gbp). Each office: exact address and phone as on the Business Profile, lat/lng of the office, and the cities it serves as DataForSEO location names. keywords = 5-10 local money searches. grid: odd size 3-9, km apart, Maps zoom. Phase 2 (location pages): business_type = the schema.org type (e.g. RoofingContractor, Plumber, Dentist; default LocalBusiness); per office optionally cid (its own Google id), the address in parts (street, locality, region, postal_code, country) for full address markup, and hours [{days:[\"Monday\",...], opens:\"08:00\", closes:\"17:00\"}].",
     "business_name": "",
+    "business_type": "LocalBusiness",
     "cid": "",
     "place_id": "",
     "offices": [
@@ -54,6 +55,13 @@
         "name": "Main office",
         "address": "",
         "phone": "",
+        "cid": "",
+        "street": "",
+        "locality": "",
+        "region": "",
+        "postal_code": "",
+        "country": "",
+        "hours": [],
         "lat": null,
         "lng": null,
         "cities": []
